@@ -1093,8 +1093,11 @@
 
                     <!-- Khu vực ảnh xem trước thu nhỏ của trang -->
                     <div class="flex-grow aspect-[3/4] bg-slate-950 rounded-lg flex items-center justify-center border border-slate-800/80 my-2 overflow-hidden relative">
-                        <i class="fas fa-file-pdf text-3xl text-slate-700"></i>
-                        <span class="absolute text-[10px] text-slate-500 bottom-2 text-center">Gốc: Trang ${pageItem.originalIndex + 1}</span>
+                        <canvas id="thumb-canvas-${i}" class="w-full h-full object-contain p-1 opacity-90 bg-white/5"></canvas>
+                        <div id="thumb-loading-${i}" class="absolute inset-0 flex items-center justify-center bg-slate-950">
+                            <i class="fas fa-spinner fa-spin text-slate-600 text-xl"></i>
+                        </div>
+                        <span class="absolute text-[10px] text-white bg-black/70 px-1.5 py-0.5 rounded bottom-2 text-center pointer-events-none shadow">Gốc: Trang ${pageItem.originalIndex + 1}</span>
                     </div>
 
                     <!-- Bảng điều khiển tác vụ trang -->
@@ -1112,6 +1115,30 @@
                 `;
 
                 pageGridContainer.appendChild(card);
+                
+                // Trích xuất trực tiếp bản xem trước (thumbnail) của trang PDF
+                setTimeout(async () => {
+                    try {
+                        const page = await pdfDocInstance.getPage(pageItem.originalIndex + 1);
+                        const viewport = page.getViewport({ scale: 0.35 }); // Độ phân giải thấp để load nhanh
+                        const canvas = document.getElementById(`thumb-canvas-${i}`);
+                        if(canvas) {
+                            const context = canvas.getContext('2d');
+                            canvas.height = viewport.height;
+                            canvas.width = viewport.width;
+                            
+                            await page.render({
+                                canvasContext: context,
+                                viewport: viewport
+                            }).promise;
+                            
+                            const loader = document.getElementById(`thumb-loading-${i}`);
+                            if(loader) loader.style.display = 'none';
+                        }
+                    } catch (e) {
+                        console.error("Lỗi khi kết xuất thumbnail trang", e);
+                    }
+                }, i * 50); // Rendering xen kẽ để tránh làm đơ giao diện
             }
         }
 
