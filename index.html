@@ -17,6 +17,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <!-- PDF-lib dùng để ghép nối (merge), chia tách (split) và sắp xếp (reorder) tệp PDF -->
     <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <!-- Tesseract.js cho công nghệ OCR (Nhận dạng chữ từ ảnh Scan) -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     
     <script>
         tailwind.config = {
@@ -336,11 +338,24 @@
                             <label class="text-[11px] font-bold text-slate-400 uppercase tracking-widest block">
                                 <i class="fas fa-file-text text-accent-cyan mr-1"></i> Văn bản gốc của trang
                             </label>
-                            <button id="btnCopyOcrText" class="text-[11px] text-brand-400 hover:text-brand-300 font-semibold flex items-center gap-1">
-                                <i class="fas fa-copy"></i> Sao chép
-                            </button>
+                            <div class="flex gap-2">
+                                <button id="btnRunOCR" class="hidden text-[10px] bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/40 hover:text-white border border-indigo-500/30 px-2 py-1 rounded transition-colors font-bold items-center gap-1">
+                                    <i class="fas fa-expand"></i> Quét OCR
+                                </button>
+                                <button id="btnCopyOcrText" class="text-[11px] text-brand-400 hover:text-brand-300 font-semibold flex items-center gap-1 px-1">
+                                    <i class="fas fa-copy"></i> Sao chép
+                                </button>
+                            </div>
                         </div>
-                        <textarea id="ocrOutputBox" readonly placeholder="Lớp text trích xuất gốc từ trang PDF sẽ tự động hiển thị ở đây..." class="w-full h-44 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 focus:outline-none custom-scrollbar resize-none font-mono leading-relaxed"></textarea>
+                        <div class="relative w-full h-44">
+                            <textarea id="ocrOutputBox" readonly placeholder="Lớp text trích xuất gốc từ trang PDF sẽ tự động hiển thị ở đây..." class="w-full h-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 focus:outline-none custom-scrollbar resize-none font-mono leading-relaxed"></textarea>
+                            
+                            <!-- Lớp phủ Loading khi đang chạy OCR -->
+                            <div id="ocrLoadingOverlay" class="absolute inset-0 bg-slate-950/90 backdrop-blur-sm rounded-xl hidden flex-col items-center justify-center border border-slate-800 z-10">
+                                <i class="fas fa-circle-notch fa-spin text-indigo-400 text-2xl mb-2"></i>
+                                <span id="ocrStatusText" class="text-[10px] text-slate-400 font-mono text-center px-4">Đang tải Engine Nhận diện...</span>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Mẹo tinh chỉnh -->
@@ -357,7 +372,7 @@
     </div>
 
     <!-- MODAL TRÌNH QUẢN LÝ TRANG (PAGE MANAGER MODAL) -->
-    <div id="pageManagerModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[100] flex flex-col justify-between hidden animate-fade-in p-6">
+    <div id="pageManagerModal" class="fixed top-0 inset-x-0 bottom-8 bg-slate-950/90 backdrop-blur-md z-[100] flex flex-col justify-between hidden animate-fade-in p-6">
         <!-- Header -->
         <div class="flex items-center justify-between pb-4 border-b border-slate-800">
             <div class="flex items-center gap-3">
@@ -405,7 +420,7 @@
     </div>
 
     <!-- MODAL XÁC NHẬN (CONFIRM MODAL) -->
-    <div id="confirmModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-center justify-center hidden animate-fade-in p-6">
+    <div id="confirmModal" class="fixed top-0 inset-x-0 bottom-8 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-center justify-center hidden animate-fade-in p-6">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-sm w-full p-6 transform transition-all scale-95 opacity-0" id="confirmModalContent">
             <div class="flex items-center gap-3 mb-4">
                 <div class="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 border border-red-500/20" id="confirmIconWrapper">
@@ -422,9 +437,9 @@
     </div>
     
     <!-- Cố định Footer cho toàn bộ ứng dụng -->
-    <footer class="h-8 border-t border-slate-800 bg-slate-950 flex items-center justify-center shrink-0 z-40 relative px-4">
-        <span class="text-[11px] text-gray-500 font-medium">
-            Phát triển bởi: <span class="text-brand-400">Lương Đức Thắng</span> - Trường Đại học Sư phạm - Đại học Thái Nguyên
+    <footer class="h-8 border-t border-slate-800 bg-slate-950 flex items-center justify-center shrink-0 z-[999] relative px-4 shadow-[0_-4px_12px_rgba(0,0,0,0.4)]">
+        <span class="text-[11px] text-slate-400 font-medium tracking-wide">
+            Phát triển bởi: <span class="text-brand-400 font-bold uppercase">Lương Đức Thắng</span> <span class="text-slate-600 mx-1">|</span> Trường Đại học Sư phạm - Đại học Thái Nguyên
         </span>
     </footer>
 
@@ -809,7 +824,20 @@
                     const textContent = await page.getTextContent();
                     pageItem.text = textContent.items.map(item => item.str).join(' ');
                 }
-                document.getElementById('ocrOutputBox').value = pageItem.text || "Không có lớp văn bản tích hợp trên trang này.";
+                
+                const ocrBox = document.getElementById('ocrOutputBox');
+                const btnOcr = document.getElementById('btnRunOCR');
+                
+                // Thuật toán kiểm tra: Nếu text quá ngắn (dưới 20 ký tự), khả năng cao đây là bản Scan/Ảnh
+                if (!pageItem.text || pageItem.text.trim().length < 20) {
+                    ocrBox.value = "Trang này giống bản Scan/Hình ảnh. Không có lớp văn bản Vector. \n\n👉 Vui lòng nhấn nút [Quét OCR] ở phía trên để AI tiến hành đọc chữ từ ảnh.";
+                    btnOcr.classList.remove('hidden');
+                    btnOcr.classList.add('flex');
+                } else {
+                    ocrBox.value = pageItem.text;
+                    btnOcr.classList.add('hidden');
+                    btnOcr.classList.remove('flex');
+                }
 
                 // Tự động chạy bóc tách dọn dẹp AI
                 setTimeout(() => { processDocumentWatermarkLocally(); }, 200);
@@ -1113,10 +1141,62 @@
         // Copy nhanh lớp văn bản thô
         document.getElementById('btnCopyOcrText').addEventListener('click', () => {
             const txt = document.getElementById('ocrOutputBox').value;
-            if(!txt) return;
+            if(!txt || txt.includes("👉 Vui lòng nhấn nút [Quét OCR]")) return;
             navigator.clipboard.writeText(txt).then(() => {
                 showToast("Đã sao chép văn bản vào bộ nhớ!");
             });
+        });
+
+        // CHẠY AI OCR (NHẬN DIỆN CHỮ TỪ ẢNH SCAN TẠI CLIENT)
+        document.getElementById('btnRunOCR').addEventListener('click', async () => {
+            if (!currentBase64) return;
+            
+            const overlay = document.getElementById('ocrLoadingOverlay');
+            const statusText = document.getElementById('ocrStatusText');
+            const btnOcr = document.getElementById('btnRunOCR');
+            
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            btnOcr.classList.add('opacity-50', 'pointer-events-none');
+
+            try {
+                // Chạy Tesseract nhận diện Tiếng Việt + Tiếng Anh
+                const result = await Tesseract.recognize(
+                    `data:image/jpeg;base64,${currentBase64}`,
+                    'vie+eng',
+                    {
+                        logger: m => {
+                            if (m.status === 'recognizing text') {
+                                statusText.innerText = `Đang quét chữ: ${Math.round(m.progress * 100)}%`;
+                            } else {
+                                statusText.innerText = "Đang tải dữ liệu ngôn ngữ (Lần đầu)...";
+                            }
+                        }
+                    }
+                );
+
+                const extractedText = result.data.text;
+                
+                if (extractedText.trim() === '') {
+                    document.getElementById('ocrOutputBox').value = "AI OCR không tìm thấy văn bản nào rõ ràng trong hình ảnh này.";
+                } else {
+                    document.getElementById('ocrOutputBox').value = extractedText;
+                    // Lưu lại vào bộ nhớ để không phải quét lại nếu quay lại trang này
+                    appState.pages[pdfCurrentPageNum - 1].text = extractedText;
+                    btnOcr.classList.add('hidden');
+                    btnOcr.classList.remove('flex');
+                }
+                
+                showToast("Trích xuất văn bản OCR thành công!");
+            } catch (error) {
+                console.error("Lỗi OCR:", error);
+                document.getElementById('ocrOutputBox').value = "Lỗi trong quá trình nhận diện quang học OCR.";
+                showToast("Lỗi khi phân tích OCR.", true);
+            } finally {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+                btnOcr.classList.remove('opacity-50', 'pointer-events-none');
+            }
         });
 
         /* ==========================================
