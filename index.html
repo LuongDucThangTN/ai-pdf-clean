@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI PDF Clean Pro - Ultimate Document Sanitizer & Page Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- PDF.js cho việc giải nén và render PDF ngay tại Client -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    <!-- jsPDF để tái tạo và xuất bản tệp PDF sạch -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- PDF-lib dùng để ghép nối (merge), chia tách (split) và sắp xếp (reorder) tệp PDF -->
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Outfit', 'sans-serif'] },
+                    colors: {
+                        brand: { 50: '#f0fdf4', 400: '#34d399', 500: '#10b981', 600: '#059669', 900: '#064e3b' },
+                        accent: { cyan: '#06b6d4', gold: '#fbbf24', rose: '#f43f5e', red: '#ef4444' },
+                        studio: { bg: '#030712', panel: '#0b0f19', surface: '#111827' }
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.3s ease-out forwards',
+                        'slide-up': 'slideUp 0.4s ease-out forwards',
+                    }
+                }
+            }
+        }
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+    </script>
+
+    <style>
+        body {
+            background-color: #030712; color: #f9fafb; height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+            background-image: radial-gradient(circle at 10% 40%, rgba(16, 185, 129, 0.04), transparent 30%), radial-gradient(circle at 90% 70%, rgba(6, 182, 212, 0.04), transparent 30%);
+        }
+
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-thumb { background: #1f2937; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #10b981; }
+        
+        .opt-btn {
+            background: #111827; border: 1px solid #1f2937; transition: all 0.2s; color: #9ca3af; border-radius: 0.6rem; text-align: left;
+        }
+        .opt-btn:hover { background: #1f2937; color: #f3f4f6; border-color: #374151; }
+        .opt-btn.active {
+            background: rgba(16, 185, 129, 0.12); border-color: #10b981; color: #a7f3d0; box-shadow: inset 0 0 10px rgba(16,185,129,0.15);
+        }
+
+        .canvas-bg { background-color: #080c14; background-image: radial-gradient(#1f2937 1px, transparent 1px); background-size: 24px 24px; }
+        
+        .slider-wrapper { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: 2rem 2rem 5.5rem 2rem; }
+        .slider-container {
+            position: relative; max-width: 100%; max-height: 100%; aspect-ratio: auto;
+            box-shadow: 0 25px 60px rgba(0,0,0,0.85); user-select: none; transform-origin: center center;
+            border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; overflow: hidden; display: flex;
+        }
+        
+        .slider-img { display: block; max-width: 100%; max-height: calc(100vh - 220px); object-fit: contain; pointer-events: none; }
+        .img-before { opacity: 0.95; }
+        .img-after { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%); }
+        
+        .slider-bar {
+            position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #10b981; z-index: 3;
+            transform: translateX(-50%); pointer-events: none; box-shadow: 0 0 15px rgba(16,185,129,0.6);
+        }
+        .slider-btn {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 38px; height: 38px;
+            background: #10b981; border: 3px solid #030712; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            color: #ffffff; font-size: 13px; box-shadow: 0 4px 15px rgba(0,0,0,0.6); pointer-events: auto; cursor: ew-resize;
+        }
+
+        .upload-zone { border: 2.5px dashed #374151; background: rgba(17,24,39,0.4); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .upload-zone:hover, .upload-zone.dragover { border-color: #10b981; background: rgba(16,185,129,0.06); box-shadow: 0 0 30px rgba(16,185,129,0.05); }
+
+        .toast-anim { animation: toastIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes toastIn { from { transform: translateY(-100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        .page-thumbnail {
+            width: 50px; height: 68px; border-radius: 6px; object-fit: cover; cursor: pointer;
+            border: 2px solid transparent; transition: all 0.2s; opacity: 0.55; background: #111827;
+        }
+        .page-thumbnail:hover { opacity: 1; transform: translateY(-2px); }
+        .page-thumbnail.active { border-color: #10b981; opacity: 1; box-shadow: 0 0 12px rgba(16,185,129,0.4); }
+        
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: #10b981; cursor: pointer; margin-top: -6px; box-shadow: 0 0 8px rgba(16,185,129,0.5); }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: #1f2937; border-radius: 2px; }
+
+        .page-card {
+            background: #111827; border: 1.5px solid #1f2937; border-radius: 12px; transition: all 0.25s;
+        }
+        .page-card:hover { border-color: #10b981; transform: translateY(-4px); box-shadow: 0 12px 24px rgba(0,0,0,0.5); }
+        .page-card.selected { border-color: #06b6d4; background: rgba(6, 182, 212, 0.05); }
+    </style>
+</head>
+
+<body class="antialiased text-[13px]"> 
+
+    <!-- TOP NAVBAR -->
+    <nav class="h-14 border-b border-gray-800 bg-studio-panel flex items-center justify-between px-6 shrink-0 z-30 shadow-lg">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-accent-cyan flex items-center justify-center shadow-lg shadow-emerald-950/40 relative overflow-hidden">
+                <i class="fas fa-file-shield text-white text-base relative z-10"></i>
+            </div>
+            <div class="flex flex-col">
+                <span class="font-bold text-[15px] text-white leading-tight tracking-wide">AI PDF Clean <span class="text-brand-400">Pro</span></span>
+                <span class="text-[9px] text-accent-cyan uppercase tracking-widest font-extrabold">Ultimate Document Sanitizer</span>
+            </div>
+        </div>
+
+        <!-- Trình hiển thị trạng thái tài liệu PDF đang mở -->
+        <div id="pdfStatusBar" class="hidden flex items-center gap-2 bg-slate-900/80 border border-slate-800 px-4 py-1.5 rounded-full text-slate-300">
+            <i class="fas fa-file-pdf text-accent-red animate-pulse text-sm"></i>
+            <span id="pdfName" class="font-semibold max-w-[180px] truncate text-xs">Document.pdf</span>
+            <div class="flex items-center gap-2 ml-3 border-l border-slate-800 pl-3">
+                <button id="btnPrevPdf" class="text-slate-400 hover:text-white px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors"><i class="fas fa-chevron-left text-xs"></i></button>
+                <span class="text-xs font-mono font-bold"><span id="pdfCurrentPage" class="text-brand-400">1</span> / <span id="pdfTotalPages">1</span></span>
+                <button id="btnNextPdf" class="text-slate-400 hover:text-white px-1.5 py-0.5 rounded hover:bg-slate-800 transition-colors"><i class="fas fa-chevron-right text-xs"></i></button>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <!-- NÚT BẬT TRÌNH QUẢN LÝ TRANG -->
+            <button id="btnOpenManager" class="bg-indigo-900/30 hover:bg-indigo-800/50 text-indigo-300 hover:text-white px-3.5 py-2 rounded-lg transition-colors hidden items-center gap-2 border border-indigo-500/30 font-semibold" title="Sắp xếp, tách và quản lý các trang">
+                <i class="fas fa-layer-group text-brand-400"></i> Quản lý Trang
+            </button>
+
+            <button id="btnNavNew" class="text-slate-400 hover:text-white px-3.5 py-2 rounded-lg hover:bg-slate-800/80 transition-colors hidden sm:flex items-center gap-2 border border-slate-800">
+                <i class="fas fa-file-import"></i> Mở tệp mới
+            </button>
+            
+            <!-- NÚT DOWNLOAD PHỤC VỤ DOWNLOAD NHANH -->
+            <button id="btnDownloadSinglePage" class="btn-action bg-slate-800 hover:bg-slate-700 text-white font-semibold py-1.5 px-4 rounded-lg transition-all flex items-center gap-2 opacity-50 cursor-not-allowed pointer-events-none border border-slate-700">
+                <i class="fas fa-download text-brand-400"></i> Lưu Trang Hiện Tại
+            </button>
+        </div>
+    </nav>
+
+    <!-- MAIN BODY CONTAINER -->
+    <div class="flex-grow flex overflow-hidden relative">
+        
+        <!-- MÀN HÌNH CHỜ UPLOAD -->
+        <div id="viewUpload" class="absolute inset-0 z-20 bg-studio-bg flex flex-col items-center justify-center p-6 transition-opacity duration-300">
+            <div class="max-w-2xl w-full text-center animate-slide-up">
+                <div class="inline-block px-3 py-1 bg-brand-900/20 border border-brand-500/30 rounded-full text-brand-400 text-[10px] font-bold uppercase tracking-widest mb-5">AI Document Processing Engine</div>
+                <h1 class="text-4xl md:text-5xl font-extrabold mb-4 text-white tracking-tight">Xóa bỏ Watermark & Làm Sạch PDF</h1>
+                <p class="text-slate-400 text-sm max-w-lg mx-auto mb-10 leading-relaxed">Hệ thống xử lý thông minh hỗ trợ bóc tách dấu mộc đỏ, chữ chìm (CONFIDENTIAL, COPY) và bóng chụp văn bản bằng GPU cục bộ.</p>
+                
+                <div id="dropZone" class="upload-zone rounded-3xl p-14 cursor-pointer flex flex-col items-center shadow-2xl shadow-emerald-950/10 group">
+                    <div class="w-20 h-20 rounded-2xl bg-slate-900/60 flex items-center justify-center mb-5 border border-slate-800 group-hover:bg-brand-600 transition-all group-hover:scale-105 duration-300">
+                        <i class="fas fa-file-pdf text-3xl text-brand-500 group-hover:text-white transition-colors"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-white mb-2">Thả tài liệu PDF hoặc hình ảnh tại đây</h3>
+                    <p class="text-slate-500 text-xs mb-8">Hỗ trợ tự động ghép nhiều tệp PDF. Hoặc ảnh (PNG, JPG).</p>
+                    
+                    <div class="flex flex-col sm:flex-row gap-4 w-full justify-center">
+                        <button type="button" class="bg-brand-600 hover:bg-brand-500 text-white font-bold py-3.5 px-8 rounded-xl shadow-lg shadow-brand-900/30 transition-all hover:scale-105 flex items-center justify-center gap-2">
+                            <i class="fas fa-file-import"></i> Mở Tệp Từ Thiết Bị
+                        </button>
+                        <button id="btnLoadDemo" type="button" class="bg-indigo-600/95 hover:bg-indigo-500 text-white font-bold py-3.5 px-8 rounded-xl shadow-lg shadow-indigo-950/50 transition-all hover:scale-105 flex items-center justify-center gap-2 border border-indigo-400/30">
+                            <i class="fas fa-play-circle animate-pulse text-indigo-300"></i> Trải Nghiệm Demo Ngay
+                        </button>
+                    </div>
+                </div>
+                <input type="file" id="fileInput" class="hidden" accept="image/jpeg, image/png, image/webp, application/pdf" multiple>
+            </div>
+        </div>
+
+        <!-- MÀN HÌNH LÀM VIỆC CHÍNH (WORKSPACE) -->
+        <div id="viewWorkspace" class="hidden w-full h-full flex-col md:flex-row bg-[#080c14]">
+            
+            <!-- CỘT TRÁI: ĐIỀU CHỈNH CHỈ SỐ AI & THUẬT TOÁN -->
+            <aside class="w-full md:w-[280px] flex-shrink-0 flex flex-col border-r border-gray-800 bg-studio-panel z-10 h-[50vh] md:h-auto">
+                <div class="p-4 border-b border-slate-800/60 flex items-center justify-between bg-slate-900/20">
+                    <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                        <i class="fas fa-sliders-h text-brand-400"></i> Tham số lọc AI
+                    </h3>
+                    <button id="btnResetAdjust" class="text-[10px] text-slate-500 hover:text-white transition-colors" title="Khôi phục gốc"><i class="fas fa-sync"></i></button>
+                </div>
+                
+                <div class="p-4 space-y-5 flex-grow overflow-y-auto custom-scrollbar">
+                    
+                    <!-- Bật/Tắt Áp dụng dọn dẹp AI -->
+                    <div class="bg-brand-900/10 border border-brand-500/20 p-3.5 rounded-xl flex items-center justify-between">
+                        <div class="flex flex-col">
+                            <span class="text-xs font-bold text-white">Chế độ làm sạch</span>
+                            <span class="text-[9px] text-slate-500">Tắt để giữ nguyên bản gốc</span>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="toggleCleanActive" checked class="sr-only peer">
+                            <div class="w-9 h-5 bg-slate-800 border border-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-600 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-500 peer-checked:border-brand-600 shadow-[inset_0_1px_3px_rgba(0,0,0,0.5)]"></div>
+                        </label>
+                    </div>
+
+                    <!-- Khu vực chứa các controls dọn dẹp (Sẽ bị mờ nếu toggleCleanActive tắt) -->
+                    <div id="cleaningParamsSection" class="space-y-5 transition-opacity duration-300">
+                        <!-- Chế độ Tẩy Watermark -->
+                        <div>
+                            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-3 block">
+                                <i class="fas fa-magic text-brand-400 mr-1.5"></i> Chế độ làm sạch
+                            </label>
+                            <div class="grid grid-cols-1 gap-2" data-opt="doc_clean_mode">
+                                <button data-val="text_only" class="opt-btn py-3 px-4 active text-xs font-semibold flex items-start gap-3">
+                                    <i class="fas fa-font text-brand-400 mt-0.5 text-sm"></i>
+                                    <div class="flex flex-col">
+                                        <span>Tẩy dấu chữ chìm</span>
+                                        <span class="text-[9px] text-slate-500 font-normal">Xóa chữ xám, chéo mờ</span>
+                                    </div>
+                                </button>
+                                <button data-val="stamp_logo" class="opt-btn py-3 px-4 text-xs font-semibold flex items-start gap-3">
+                                    <i class="fas fa-stamp text-accent-rose mt-0.5 text-sm"></i>
+                                    <div class="flex flex-col">
+                                        <span>Xóa mộc đỏ & logo</span>
+                                        <span class="text-[9px] text-slate-500 font-normal">Xử lý dấu mộc, chữ ký màu</span>
+                                    </div>
+                                </button>
+                                <button data-val="max_clean" class="opt-btn py-3 px-4 text-xs font-semibold flex items-start gap-3">
+                                    <i class="fas fa-compress-arrows-alt text-yellow-500 mt-0.5 text-sm"></i>
+                                    <div class="flex flex-col">
+                                        <span>Siêu tẩy quét phẳng</span>
+                                        <span class="text-[9px] text-slate-500 font-normal">Trắng tinh nền, tăng độ tương phản</span>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Thanh trượt ngưỡng (Threshold) -->
+                        <div class="bg-slate-900/40 p-3 rounded-xl border border-slate-800">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="text-slate-300 font-bold">Mức độ tẩy (Threshold)</span>
+                                <span id="valCleanStrength" class="text-brand-400 font-mono font-bold">140</span>
+                            </div>
+                            <input type="range" id="cleanStrengthSlider" min="50" max="220" value="140" class="w-full">
+                            <div class="flex justify-between text-[9px] text-slate-500 mt-1">
+                                <span>Giữ nét thanh</span>
+                                <span>Tẩy cực mạnh</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="border-slate-800">
+
+                    <!-- Hậu kỳ tinh chỉnh màu sau tẩy -->
+                    <div class="space-y-4">
+                        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest block">Tinh chỉnh hiển thị</span>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5"><span class="text-slate-400">Độ đậm chữ (Contrast)</span><span id="valContrast" class="text-brand-400 font-mono">100%</span></div>
+                            <input type="range" id="adjContrast" min="50" max="150" value="100">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1.5"><span class="text-slate-400">Độ sáng giấy (Brightness)</span><span id="valBright" class="text-brand-400 font-mono">100%</span></div>
+                            <input type="range" id="adjBrightness" min="50" max="150" value="100">
+                        </div>
+                    </div>
+
+                </div>
+            </aside>
+
+            <!-- KHU VỰC TRUNG TÂM: LIVE CANVAS PREVIEW SLIDER -->
+            <main class="flex-grow flex flex-col relative canvas-bg overflow-hidden border-r border-slate-800">
+                <div id="sliderWrapper" class="slider-wrapper">
+                    <div id="slider" class="slider-container">
+                        <!-- Tài liệu gốc -->
+                        <img id="imgSrc" class="slider-img img-before" src="" alt="Gốc">
+                        <!-- Tài liệu sạch sau xử lý -->
+                        <img id="imgResult" class="slider-img img-after hidden" src="" alt="AI Result">
+                        <div id="sliderBar" class="slider-bar hidden">
+                            <div class="slider-btn" id="sliderHandle"><i class="fas fa-arrows-alt-h"></i></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BẢNG ĐIỀU HƯỚNG TRANG / THUMBNAILS (Dành cho tài liệu nhiều trang) -->
+                <div id="historyBar" class="absolute bottom-6 left-1/2 transform -translate-x-1/2 bg-slate-950/90 backdrop-blur-md border border-slate-800 rounded-xl px-4 py-2 flex items-center gap-4 max-w-[90%] overflow-x-auto custom-scrollbar z-20 shadow-2xl transition-opacity duration-300 opacity-0 pointer-events-none">
+                    <span id="historyBarTitle" class="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap flex flex-col items-center">
+                        <i class="fas fa-book-open mb-1"></i> Trang PDF
+                    </span>
+                    <div class="w-px h-8 bg-slate-800"></div>
+                    <div id="historyList" class="flex items-center gap-2"></div>
+                </div>
+
+                <!-- OVERLAY LOADING TRẠNG THÁI -->
+                <div id="processingOverlay" class="absolute inset-0 bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center z-50 hidden">
+                    <div class="relative w-24 h-24 mb-6">
+                        <div class="absolute inset-0 border-4 border-slate-800 rounded-full"></div>
+                        <div class="absolute inset-0 border-4 border-brand-500 rounded-full border-t-transparent animate-spin"></div>
+                        <i class="fas fa-file-shield absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-2xl text-brand-400"></i>
+                    </div>
+                    <h3 id="txtProcessingTitle" class="text-lg font-bold text-white tracking-wide">Trí tuệ nhân tạo đang làm sạch...</h3>
+                    <p id="txtProcessingSub" class="text-slate-400 text-xs mt-2 animate-pulse">Đang định vị và tách dải phổ màu watermark...</p>
+                </div>
+            </main>
+
+            <!-- CỘT PHẢI: TRẠM XUẤT BẢN & SAO CHÉP TEXT -->
+            <aside class="w-full md:w-[320px] flex-shrink-0 flex flex-col bg-studio-panel h-[50vh] md:h-auto">
+                
+                <!-- BẢNG ĐIỀU KHIỂN CHẠY AI & TẢI XUỐNG -->
+                <div class="p-4 bg-slate-950 border-b border-slate-800 space-y-3">
+                    <button id="btnApply" class="w-full bg-brand-600 hover:bg-brand-500 text-white py-3.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(16,185,129,0.2)] hover:scale-[1.02]">
+                        <i class="fas fa-eraser"></i> TẨY SẠCH TRANG HIỆN TẠI
+                    </button>
+                    
+                    <button id="btnDownloadAllPDF" class="w-full bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white py-3.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-lg hover:scale-[1.02]">
+                        <i class="fas fa-file-export animate-bounce"></i> XUẤT TẤT CẢ VÀ TẢI PDF SẠCH
+                    </button>
+                </div>
+
+                <div class="p-4 space-y-6 flex-grow overflow-y-auto custom-scrollbar">
+                    
+                    <!-- Bảng hướng dẫn & Lưu ý -->
+                    <div class="bg-emerald-950/20 border border-brand-500/20 p-3.5 rounded-xl">
+                        <h4 class="text-xs font-bold text-brand-400 mb-1 flex items-center gap-1.5"><i class="fas fa-circle-info"></i> Cơ chế lọc hoạt động</h4>
+                        <p class="text-[11px] text-slate-400 leading-relaxed">Thuật toán bóc tách màu sẽ quét dải phổ của đóng dấu chìm và các vết nhòe chụp từ điện thoại, chuyển nền sang màu trắng đồng nhất mà không làm mờ nét chữ đen.</p>
+                    </div>
+
+                    <!-- Trích xuất lớp Text thô (OCR/Metadata) -->
+                    <div class="flex flex-col flex-grow">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-widest block">
+                                <i class="fas fa-file-text text-accent-cyan mr-1"></i> Văn bản gốc của trang
+                            </label>
+                            <button id="btnCopyOcrText" class="text-[11px] text-brand-400 hover:text-brand-300 font-semibold flex items-center gap-1">
+                                <i class="fas fa-copy"></i> Sao chép
+                            </button>
+                        </div>
+                        <textarea id="ocrOutputBox" readonly placeholder="Lớp text trích xuất gốc từ trang PDF sẽ tự động hiển thị ở đây..." class="w-full h-44 bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 focus:outline-none custom-scrollbar resize-none font-mono leading-relaxed"></textarea>
+                    </div>
+
+                    <!-- Mẹo tinh chỉnh -->
+                    <div class="bg-slate-900/40 p-3 rounded-xl border border-slate-800 text-[11px] text-slate-500 space-y-1">
+                        <span class="font-bold text-slate-400 block mb-1">Mẹo xử lý hiệu quả:</span>
+                        <p>• <b>Nét bị đứt:</b> Hãy kéo thanh trượt "Mức độ tẩy" lùi về phía bên trái.</p>
+                        <p>• <b>Còn dấu mờ:</b> Kéo thanh trượt về bên phải để tăng sức mạnh tẩy trắng.</p>
+                        <p>• <b>Chữ nhạt màu:</b> Tăng thanh trượt "Contrast" để làm đen đậm văn bản.</p>
+                    </div>
+
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- MODAL TRÌNH QUẢN LÝ TRANG (PAGE MANAGER MODAL) -->
+    <div id="pageManagerModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[100] flex flex-col justify-between hidden animate-fade-in p-6">
+        <!-- Header -->
+        <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center">
+                    <i class="fas fa-layer-group text-indigo-400 text-lg"></i>
+                </div>
+                <div>
+                    <h2 class="text-lg font-bold text-white">Quản lý & Tách trang PDF</h2>
+                    <p class="text-[11px] text-slate-400">Thay đổi thứ tự, xóa trang không cần thiết hoặc tích chọn để tách/export trang.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <button id="btnSelectAllPages" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-xl text-xs font-semibold transition-all">
+                    <i class="fas fa-check-square mr-1.5"></i> Chọn tất cả
+                </button>
+                <button id="btnDeselectAllPages" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-xl text-xs font-semibold transition-all">
+                    <i class="fas fa-square mr-1.5"></i> Bỏ chọn
+                </button>
+                <button id="btnExtractSelected" class="bg-gradient-to-r from-accent-cyan to-brand-500 text-white px-5 py-2 rounded-xl text-xs font-bold transition-all hover:scale-105 shadow-lg shadow-emerald-950/50">
+                    <i class="fas fa-scissors mr-1.5"></i> Tách các trang đã chọn
+                </button>
+                <button id="btnCloseManager" class="bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white w-9 h-9 rounded-xl flex items-center justify-center transition-colors">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Body: Danh sách trang dạng Grid -->
+        <div id="pageGridContainer" class="flex-grow my-6 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-5 p-2 custom-scrollbar">
+            <!-- Các thẻ trang (Page Cards) sẽ được thêm động từ JavaScript -->
+        </div>
+
+        <!-- Footer hành động -->
+        <div class="pt-4 border-t border-slate-800 flex items-center justify-between">
+            <span class="text-xs text-slate-500">Mẹo: Sử dụng nút mũi tên trái/phải trên từng trang để đổi thứ tự, bấm <i class="fas fa-trash text-accent-rose"></i> để xóa.</span>
+            <div class="flex gap-3">
+                <button id="btnCancelManager" class="bg-slate-900 hover:bg-slate-800 text-slate-300 px-6 py-2.5 rounded-xl font-semibold transition-colors">
+                    Hủy bỏ
+                </button>
+                <button id="btnSaveManager" class="bg-brand-600 hover:bg-brand-500 text-white px-8 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-emerald-900/30">
+                    Áp dụng thay đổi
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Cố định Footer cho toàn bộ ứng dụng -->
+    <footer class="h-8 border-t border-slate-800 bg-slate-950 flex items-center justify-center shrink-0 z-40 relative px-4">
+        <span class="text-[11px] text-gray-500 font-medium">
+            Phát triển bởi: <span class="text-brand-400">Lương Đức Thắng</span> - Trường Đại học Sư phạm - Đại học Thái Nguyên
+        </span>
+    </footer>
+
+    <!-- Hidden Canvases phục vụ xử lý đồ họa nén ảnh -->
+    <canvas id="exportCanvas" class="hidden"></canvas>
+    <canvas id="processingCanvas" class="hidden"></canvas>
+
+    <script>
+        // State chính của chương trình, tập trung hoàn toàn vào PDF & văn bản
+        const appState = {
+            doc_clean_mode: 'text_only',
+            doc_clean_strength: 140,
+            is_clean_enabled: true, // Thao tác dọn dẹp AI mặc định được kích hoạt
+            rawPdfBytes: null, // Lưu trữ mảng byte gốc của file PDF tải lên
+            pages: [] // Cấu trúc mảng quản lý thứ tự các trang: [ { originalIndex: 0, text: '...' } ]
+        };
+
+        const sessionHistory = []; 
+        let currentBase64 = '';
+        let currentMime = '';
+        let resultImageObject = new Image();
+        let hasResult = false;
+        
+        // Trạng thái tài liệu PDF
+        let pdfDocInstance = null;
+        let pdfCurrentPageNum = 1;
+
+        // Toast thông báo chuyên nghiệp
+        function showToast(msg, isError = false) {
+            const toast = document.createElement('div');
+            toast.className = `fixed top-16 left-1/2 transform -translate-x-1/2 px-6 py-3 rounded-full shadow-2xl z-[200] text-sm font-bold toast-anim flex items-center gap-2 ${isError ? 'bg-red-600 text-white' : 'bg-brand-600 text-white'}`;
+            toast.innerHTML = `<i class="fas ${isError ? 'fa-times-circle' : 'fa-check-circle'}"></i> <span>${msg}</span>`;
+            document.body.appendChild(toast);
+            setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s'; setTimeout(() => toast.remove(), 300); }, 3000);
+        }
+
+        // Bắt sự kiện Click chuyển đổi thuật toán tẩy
+        document.querySelectorAll('[data-opt]').forEach(group => {
+            const key = group.getAttribute('data-opt');
+            group.querySelectorAll('.opt-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    group.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    appState[key] = btn.getAttribute('data-val');
+                    
+                    if (currentBase64) {
+                        processDocumentWatermarkLocally();
+                    }
+                });
+            });
+        });
+
+        // Thiết lập bộ chỉnh màu sắc hậu kỳ
+        const adjBright = document.getElementById('adjBrightness');
+        const adjCont = document.getElementById('adjContrast');
+        const imgResultDOM = document.getElementById('imgResult');
+        
+        function applyFilters() {
+            if(!hasResult) return;
+            document.getElementById('valBright').innerText = adjBright.value + '%';
+            document.getElementById('valContrast').innerText = adjCont.value + '%';
+            imgResultDOM.style.filter = `brightness(${adjBright.value}%) contrast(${adjCont.value}%)`;
+        }
+
+        [adjBright, adjCont].forEach(input => { input.addEventListener('input', applyFilters); });
+
+        document.getElementById('btnResetAdjust').addEventListener('click', () => {
+            adjBright.value = 100; adjCont.value = 100;
+            applyFilters();
+        });
+
+        // Nút mở tệp mới trên thanh điều hướng
+        document.getElementById('btnNavNew').addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        // Sự kiện Kéo và Thả files
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const viewUpload = document.getElementById('viewUpload');
+        const viewWorkspace = document.getElementById('viewWorkspace');
+        const imgSrc = document.getElementById('imgSrc');
+        const sliderBar = document.getElementById('sliderBar');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eName => dropZone.addEventListener(eName, e => { e.preventDefault(); e.stopPropagation(); }));
+        ['dragenter', 'dragover'].forEach(eName => dropZone.addEventListener(eName, () => dropZone.classList.add('dragover')));
+        ['dragleave', 'drop'].forEach(eName => dropZone.addEventListener(eName, () => dropZone.classList.remove('dragover')));
+        dropZone.addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+        fileInput.addEventListener('change', e => handleFiles(e.target.files));
+
+        // Hàm xử lý khi người dùng chọn/thả file (Hỗ trợ nhiều file)
+        async function handleFiles(fileList) {
+            if (!fileList || fileList.length === 0) return;
+
+            const files = Array.from(fileList);
+            const pdfFiles = files.filter(f => f.type === 'application/pdf' || f.name.endsWith('.pdf'));
+
+            if (pdfFiles.length > 1) {
+                await mergeAndProcessPdfs(pdfFiles);
+            } 
+            else {
+                handleSingleFile(files[0]);
+            }
+        }
+
+        // Ghép nối nhiều file PDF bằng pdf-lib
+        async function mergeAndProcessPdfs(pdfFiles) {
+            const overlay = document.getElementById('processingOverlay');
+            document.getElementById('txtProcessingTitle').innerText = "Đang ghép nối các tệp PDF...";
+            document.getElementById('txtProcessingSub').innerText = `Đang xử lý và nối ${pdfFiles.length} tệp thành một...`;
+            overlay.classList.remove('hidden');
+
+            try {
+                const { PDFDocument } = PDFLib;
+                const mergedPdf = await PDFDocument.create();
+
+                for (let file of pdfFiles) {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdf = await PDFDocument.load(arrayBuffer);
+                    const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+                    copiedPages.forEach((page) => mergedPdf.addPage(page));
+                }
+
+                const mergedPdfBytes = await mergedPdf.save();
+                appState.rawPdfBytes = mergedPdfBytes;
+                
+                const mergedFile = new File([mergedPdfBytes], "Merged_Document.pdf", { type: 'application/pdf' });
+
+                currentMime = 'application/pdf';
+                processPdfFile(mergedFile);
+
+            } catch (error) {
+                console.error("Lỗi khi ghép PDF:", error);
+                showToast("Đã xảy ra lỗi khi ghép nối các tệp PDF.", true);
+                overlay.classList.add('hidden');
+            }
+        }
+
+        // Xử lý tệp đơn lẻ
+        function handleSingleFile(file) {
+            if (!file) return;
+
+            if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
+                currentMime = 'application/pdf';
+                processPdfFile(file);
+                return;
+            }
+
+            if (!file.type.startsWith('image/')) { showToast('Định dạng tệp không được hỗ trợ!', true); return; }
+            
+            document.getElementById('pdfStatusBar').classList.add('hidden');
+            document.getElementById('btnOpenManager').classList.add('hidden');
+            document.getElementById('btnOpenManager').classList.remove('flex');
+            document.getElementById('historyBar').classList.add('opacity-0', 'pointer-events-none');
+            pdfDocInstance = null;
+            appState.rawPdfBytes = null;
+            appState.pages = [];
+
+            currentMime = file.type;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                currentBase64 = e.target.result.split(',')[1];
+                imgSrc.src = e.target.result;
+                hasResult = false;
+                
+                imgResultDOM.classList.add('hidden');
+                sliderBar.classList.add('hidden');
+                document.querySelectorAll('.btn-action').forEach(b => b.classList.add('opacity-50', 'cursor-not-allowed', 'pointer-events-none'));
+                
+                viewUpload.classList.add('hidden');
+                viewWorkspace.classList.remove('hidden');
+                viewWorkspace.classList.add('flex');
+                
+                setTimeout(() => { processDocumentWatermarkLocally(); }, 200);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Đọc và trích xuất PDF trực tiếp từ bộ nhớ đệm
+        function processPdfFile(file) {
+            const reader = new FileReader();
+            const overlay = document.getElementById('processingOverlay');
+            document.getElementById('txtProcessingTitle').innerText = "Đang giải mã cấu trúc tệp PDF...";
+            document.getElementById('txtProcessingSub').innerText = "Xác định các lớp bản vẽ và giải nén vector...";
+            overlay.classList.remove('hidden');
+
+            reader.onload = async function(e) {
+                try {
+                    appState.rawPdfBytes = new Uint8Array(e.target.result);
+                    pdfDocInstance = await pdfjsLib.getDocument({data: appState.rawPdfBytes}).promise;
+                    
+                    // Khởi tạo mảng quản lý trang gốc
+                    appState.pages = [];
+                    for (let i = 0; i < pdfDocInstance.numPages; i++) {
+                        appState.pages.push({
+                            originalIndex: i,
+                            text: ''
+                        });
+                    }
+
+                    pdfCurrentPageNum = 1;
+
+                    document.getElementById('pdfName').innerText = file.name;
+                    document.getElementById('pdfTotalPages').innerText = appState.pages.length;
+                    document.getElementById('pdfCurrentPage').innerText = pdfCurrentPageNum;
+                    
+                    document.getElementById('pdfStatusBar').classList.remove('hidden');
+                    document.getElementById('btnOpenManager').classList.remove('hidden');
+                    document.getElementById('btnOpenManager').classList.add('flex');
+                    
+                    renderPageThumbnails();
+                    await renderPdfPage(pdfCurrentPageNum);
+                    
+                    viewUpload.classList.add('hidden');
+                    viewWorkspace.classList.remove('hidden');
+                    viewWorkspace.classList.add('flex');
+                    
+                    showToast("Đã nhập tài liệu PDF thành công!");
+                } catch (error) {
+                    console.error(error);
+                    showToast("Lỗi giải nén tệp PDF.", true);
+                } finally {
+                    overlay.classList.add('hidden');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Tạo danh sách ảnh thu nhỏ dựa vào trạng thái động của appState.pages
+        async function renderPageThumbnails() {
+            const historyList = document.getElementById('historyList');
+            const historyBar = document.getElementById('historyBar');
+            historyList.innerHTML = '';
+            
+            if (!pdfDocInstance || appState.pages.length === 0) {
+                historyBar.classList.add('opacity-0', 'pointer-events-none');
+                return;
+            }
+            
+            historyBar.classList.remove('opacity-0', 'pointer-events-none');
+            const total = appState.pages.length;
+            document.getElementById('pdfTotalPages').innerText = total;
+            
+            for (let i = 1; i <= total; i++) {
+                const thumb = document.createElement('div');
+                thumb.className = `page-thumbnail flex flex-col items-center justify-center text-[10px] font-bold rounded-lg border cursor-pointer relative ${i === pdfCurrentPageNum ? 'active' : ''}`;
+                thumb.innerHTML = `
+                    <span class="absolute bottom-1 bg-black/80 px-1 rounded text-slate-300 font-mono">${i}</span>
+                    <i class="fas fa-file-invoice text-slate-600 text-lg mb-1"></i>
+                `;
+                
+                thumb.setAttribute('data-page-index', i);
+                thumb.addEventListener('click', () => {
+                    document.querySelectorAll('.page-thumbnail').forEach(el => el.classList.remove('active'));
+                    thumb.classList.add('active');
+                    pdfCurrentPageNum = i;
+                    renderPdfPage(i);
+                });
+                historyList.appendChild(thumb);
+            }
+        }
+
+        // Render trang PDF động theo mục lục ảo appState.pages
+        async function renderPdfPage(pageNum) {
+            if(!pdfDocInstance || appState.pages.length === 0) return;
+            
+            const overlay = document.getElementById('processingOverlay');
+            document.getElementById('txtProcessingTitle').innerText = `Đang tải Trang ${pageNum}...`;
+            overlay.classList.remove('hidden');
+
+            try {
+                // Ánh xạ số trang ảo sang index trang gốc của tài liệu
+                const pageItem = appState.pages[pageNum - 1];
+                const page = await pdfDocInstance.getPage(pageItem.originalIndex + 1);
+                
+                const viewport = page.getViewport({ scale: 2.5 }); 
+                
+                const canvas = document.getElementById('processingCanvas');
+                const context = canvas.getContext('2d');
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+
+                const renderContext = {
+                    canvasContext: context,
+                    viewport: viewport
+                };
+
+                await page.render(renderContext).promise;
+                
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+                currentBase64 = dataUrl.split(',')[1];
+                currentMime = 'image/jpeg';
+
+                imgSrc.src = dataUrl;
+                
+                imgResultDOM.classList.add('hidden');
+                sliderBar.classList.add('hidden');
+                hasResult = false;
+
+                document.getElementById('pdfCurrentPage').innerText = pageNum;
+
+                document.querySelectorAll('.page-thumbnail').forEach(el => {
+                    if (parseInt(el.getAttribute('data-page-index')) === pageNum) el.classList.add('active');
+                    else el.classList.remove('active');
+                });
+
+                // Tải text từ nguyên bản gốc phục vụ OCR
+                if (!pageItem.text) {
+                    const textContent = await page.getTextContent();
+                    pageItem.text = textContent.items.map(item => item.str).join(' ');
+                }
+                document.getElementById('ocrOutputBox').value = pageItem.text || "Không có lớp văn bản tích hợp trên trang này.";
+
+                // Tự động chạy bóc tách dọn dẹp AI
+                setTimeout(() => { processDocumentWatermarkLocally(); }, 200);
+
+            } catch (error) {
+                console.error(error);
+                showToast("Không thể kết xuất trang PDF này.", true);
+            } finally {
+                overlay.classList.add('hidden');
+            }
+        }
+
+        // Điều hướng bằng nút bấm
+        document.getElementById('btnPrevPdf').addEventListener('click', () => {
+            if (pdfCurrentPageNum > 1) {
+                pdfCurrentPageNum--;
+                renderPdfPage(pdfCurrentPageNum);
+            }
+        });
+
+        document.getElementById('btnNextPdf').addEventListener('click', () => {
+            if (pdfDocInstance && pdfCurrentPageNum < appState.pages.length) {
+                pdfCurrentPageNum++;
+                renderPdfPage(pdfCurrentPageNum);
+            }
+        });
+
+        // Điều khiển cường độ bộ lọc tẩy bằng thanh trượt
+        const strengthSlider = document.getElementById('cleanStrengthSlider');
+        strengthSlider.addEventListener('input', (e) => {
+            document.getElementById('valCleanStrength').innerText = e.target.value;
+            appState.doc_clean_strength = parseInt(e.target.value);
+            if (currentBase64) {
+                processDocumentWatermarkLocally();
+            }
+        });
+
+        // Sự kiện bật/tắt bộ lọc làm sạch
+        document.getElementById('toggleCleanActive').addEventListener('change', (e) => {
+            appState.is_clean_enabled = e.target.checked;
+            
+            const paramsSection = document.getElementById('cleaningParamsSection');
+            if (appState.is_clean_enabled) {
+                paramsSection.style.opacity = "1";
+                paramsSection.style.pointerEvents = "auto";
+                showToast("Đã kích hoạt chế độ làm sạch AI!");
+            } else {
+                paramsSection.style.opacity = "0.35";
+                paramsSection.style.pointerEvents = "none";
+                showToast("Đã tắt chế độ làm sạch (Hiển thị nguyên bản gốc)!");
+            }
+            
+            if (currentBase64) {
+                processDocumentWatermarkLocally();
+            }
+        });
+
+        // THUẬT TOÁN AI LỌC PIXEL & LOẠI BỎ WATERMARK CỤC BỘ
+        function processDocumentWatermarkLocally(onComplete = null) {
+            if(!currentBase64) return;
+            
+            const overlay = document.getElementById('processingOverlay');
+            document.getElementById('txtProcessingTitle').innerText = "Đang dọn sạch Watermark...";
+            document.getElementById('txtProcessingSub').innerText = "Đang chạy bộ lọc cô lập dải màu chữ mờ...";
+            overlay.classList.remove('hidden');
+
+            setTimeout(() => {
+                const tempImg = new Image();
+                tempImg.onload = function() {
+                    const canvas = document.getElementById('processingCanvas');
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = tempImg.width;
+                    canvas.height = tempImg.height;
+                    ctx.drawImage(tempImg, 0, 0);
+
+                    // Chỉ tiến hành xử lý pixel khi bộ lọc dọn dẹp đang được bật
+                    if (appState.is_clean_enabled) {
+                        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                        const data = imgData.data;
+                        const threshold = appState.doc_clean_strength; 
+
+                        if (appState.doc_clean_mode === 'text_only') {
+                            for (let i = 0; i < data.length; i += 4) {
+                                let r = data[i]; let g = data[i+1]; let b = data[i+2];
+                                let brightness = (r + g + b) / 3;
+                                let maxColorDiff = Math.max(Math.abs(r-g), Math.abs(g-b), Math.abs(b-r));
+
+                                if (brightness > threshold && maxColorDiff < 35) {
+                                    data[i] = 255; data[i+1] = 255; data[i+2] = 255;
+                                }
+                            }
+                        } else if (appState.doc_clean_mode === 'stamp_logo') {
+                            for (let i = 0; i < data.length; i += 4) {
+                                let r = data[i]; let g = data[i+1]; let b = data[i+2];
+                                let isColoredStamp = (r > 115 && g < 105 && b < 105) || (b > 115 && r < 105 && g < 105);
+                                
+                                if (isColoredStamp) {
+                                    data[i] = 255; data[i+1] = 255; data[i+2] = 255;
+                                }
+                            }
+                        } else if (appState.doc_clean_mode === 'max_clean') {
+                            for (let i = 0; i < data.length; i += 4) {
+                                let r = data[i]; let g = data[i+1]; let b = data[i+2];
+                                let gray = 0.299 * r + 0.587 * g + 0.114 * b;
+
+                                let newVal = (gray > threshold) ? 255 : 0;
+                                data[i] = newVal; data[i+1] = newVal; data[i+2] = newVal;
+                            }
+                        }
+
+                        ctx.putImageData(imgData, 0, 0);
+                    }
+
+                    const processedDataUrl = canvas.toDataURL('image/jpeg', 0.95);
+                    renderResultToMain(processedDataUrl);
+                    
+                    overlay.classList.add('hidden');
+                    if (onComplete) onComplete(processedDataUrl);
+                };
+                tempImg.src = `data:image/jpeg;base64,${currentBase64}`;
+            }, 100);
+        }
+
+        // Đẩy kết quả sau xử lý lên thanh trượt trung tâm
+        function renderResultToMain(dataUrl) {
+            resultImageObject.onload = () => {
+                imgResultDOM.src = resultImageObject.src;
+                imgResultDOM.classList.remove('hidden');
+                sliderBar.classList.remove('hidden');
+                sliderBar.style.left = '50%';
+                imgResultDOM.style.clipPath = 'polygon(50% 0, 100% 0, 100% 100%, 50% 100%)';
+                
+                document.getElementById('btnResetAdjust').click(); 
+
+                hasResult = true;
+                document.querySelectorAll('.btn-action').forEach(b => b.classList.remove('opacity-50', 'cursor-not-allowed', 'pointer-events-none'));
+            };
+            resultImageObject.src = dataUrl;
+        }
+
+        // Tẩy thủ công hoặc kích hoạt tẩy trang hiện tại
+        document.getElementById('btnApply').addEventListener('click', () => {
+            processDocumentWatermarkLocally();
+        });
+
+        // XUẤT VÀ TẢI PDF TRANG HIỆN TẠI ĐANG XỬ LÝ
+        document.getElementById('btnDownloadSinglePage').addEventListener('click', () => {
+            if (!hasResult) {
+                showToast("Vui lòng tải tệp và xử lý trước khi tải xuống!", true);
+                return;
+            }
+
+            const overlay = document.getElementById('processingOverlay');
+            document.getElementById('txtProcessingTitle').innerText = "Đang khởi tạo tệp PDF...";
+            document.getElementById('txtProcessingSub').innerText = "Tối ưu hóa các lớp vector...";
+            overlay.classList.remove('hidden');
+
+            setTimeout(() => {
+                try {
+                    const { jsPDF } = window.jspdf;
+                    const canvas = document.getElementById('processingCanvas');
+                    
+                    const pdf = new jsPDF({
+                        orientation: canvas.width > canvas.height ? 'landscape' : 'portrait',
+                        unit: 'px',
+                        format: [canvas.width, canvas.height]
+                    });
+
+                    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                    pdf.addImage(imgData, 'JPEG', 0, 0, canvas.width, canvas.height);
+                    
+                    pdf.save(`AI_Cleaned_Page_${pdfCurrentPageNum}_${Date.now()}.pdf`);
+                    showToast("Đã tải tệp PDF trang sạch!");
+                } catch (error) {
+                    console.error(error);
+                    showToast("Thất bại khi đóng gói PDF.", true);
+                } finally {
+                    overlay.classList.add('hidden');
+                }
+            }, 200);
+        });
+
+        // QUÉT & DỌN SẠCH CHỮ TOÀN BỘ CÁC TRANG TRONG PDF ĐANG QUẢN LÝ VÀ TẢI VỀ
+        document.getElementById('btnDownloadAllPDF').addEventListener('click', async () => {
+            if (!pdfDocInstance || appState.pages.length === 0) {
+                if (hasResult) {
+                    document.getElementById('btnDownloadSinglePage').click();
+                } else {
+                    showToast("Không có tài liệu nào cần làm sạch!", true);
+                }
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const overlay = document.getElementById('processingOverlay');
+            overlay.classList.remove('hidden');
+
+            const totalPages = appState.pages.length;
+            let finalPdf = null;
+
+            try {
+                // Quét tuần tự qua từng trang trong mảng ảo đã sắp xếp/xóa bớt
+                for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+                    document.getElementById('txtProcessingTitle').innerText = `Đang xử lý Trang ${pageNum}/${totalPages}...`;
+                    document.getElementById('txtProcessingSub').innerText = appState.is_clean_enabled ? "Hệ thống AI đang lọc nhiễu tự động" : "Đang kết xuất trang nguyên bản gốc...";
+
+                    const pageItem = appState.pages[pageNum - 1];
+                    const page = await pdfDocInstance.getPage(pageItem.originalIndex + 1);
+                    const viewport = page.getViewport({ scale: 2.0 }); 
+
+                    const canvas = document.getElementById('processingCanvas');
+                    const context = canvas.getContext('2d');
+                    canvas.height = viewport.height;
+                    canvas.width = viewport.width;
+
+                    await page.render({ canvasContext: context, viewport: viewport }).promise;
+
+                    // Chỉ xử lý màu và watermark khi người dùng BẬT bộ lọc làm sạch
+                    if (appState.is_clean_enabled) {
+                        const imgDataObj = context.getImageData(0, 0, canvas.width, canvas.height);
+                        const data = imgDataObj.data;
+                        const threshold = appState.doc_clean_strength;
+
+                        if (appState.doc_clean_mode === 'text_only') {
+                            for (let i = 0; i < data.length; i += 4) {
+                                let r = data[i], g = data[i+1], b = data[i+2];
+                                let brightness = (r + g + b) / 3;
+                                let maxColorDiff = Math.max(Math.abs(r-g), Math.abs(g-b), Math.abs(b-r));
+                                if (brightness > threshold && maxColorDiff < 35) {
+                                    data[i] = 255; data[i+1] = 255; data[i+2] = 255;
+                                }
+                            }
+                        } else if (appState.doc_clean_mode === 'stamp_logo') {
+                            for (let i = 0; i < data.length; i += 4) {
+                                let r = data[i], g = data[i+1], b = data[i+2];
+                                let isColoredStamp = (r > 115 && g < 105 && b < 105) || (b > 115 && r < 105 && g < 105);
+                                if (isColoredStamp) {
+                                    data[i] = 255; data[i+1] = 255; data[i+2] = 255;
+                                }
+                            }
+                        } else if (appState.doc_clean_mode === 'max_clean') {
+                            for (let i = 0; i < data.length; i += 4) {
+                                let r = data[i], g = data[i+1], b = data[i+2];
+                                let gray = 0.299 * r + 0.587 * g + 0.114 * b;
+                                let newVal = (gray > threshold) ? 255 : 0;
+                                data[i] = newVal; data[i+1] = newVal; data[i+2] = newVal;
+                            }
+                        }
+
+                        context.putImageData(imgDataObj, 0, 0);
+                    }
+
+                    const pageImgData = canvas.toDataURL('image/jpeg', 0.92);
+
+                    if (!finalPdf) {
+                        finalPdf = new jsPDF({
+                            orientation: canvas.width > canvas.height ? 'landscape' : 'portrait',
+                            unit: 'px',
+                            format: [canvas.width, canvas.height]
+                        });
+                    } else {
+                        finalPdf.addPage([canvas.width, canvas.height], canvas.width > canvas.height ? 'landscape' : 'portrait');
+                    }
+
+                    finalPdf.addImage(pageImgData, 'JPEG', 0, 0, canvas.width, canvas.height);
+                }
+
+                if (finalPdf) {
+                    finalPdf.save(`AI_Cleaned_Document_Full_${Date.now()}.pdf`);
+                    showToast(`Đã làm sạch hoàn toàn ${totalPages} trang và tải về thành công!`);
+                }
+            } catch (error) {
+                console.error(error);
+                showToast("Lỗi trong quá trình quét hàng loạt.", true);
+            } finally {
+                overlay.classList.add('hidden');
+                renderPdfPage(pdfCurrentPageNum);
+            }
+        });
+
+        // Xử lý slider kéo xem so sánh Trước/Sau
+        let isSliding = false;
+        function updateSlider(clientX) {
+            const rect = document.getElementById('slider').getBoundingClientRect();
+            let x = Math.max(0, Math.min(clientX - rect.left, rect.width));
+            const percent = (x / rect.width) * 100;
+            sliderBar.style.left = `${percent}%`;
+            imgResultDOM.style.clipPath = `polygon(${percent}% 0, 100% 0, 100% 100%, ${percent}% 100%)`;
+        }
+        sliderBar.addEventListener('mousedown', e => { isSliding = true; e.preventDefault(); });
+        sliderBar.addEventListener('touchstart', e => { isSliding = true; }, {passive: true});
+        window.addEventListener('mouseup', () => isSliding = false);
+        window.addEventListener('touchend', () => isSliding = false);
+        window.addEventListener('mousemove', e => { if (isSliding) updateSlider(e.clientX); });
+        window.addEventListener('touchmove', e => { if (isSliding) updateSlider(e.touches[0].clientX); }, {passive: true});
+
+        // Copy nhanh lớp văn bản thô
+        document.getElementById('btnCopyOcrText').addEventListener('click', () => {
+            const txt = document.getElementById('ocrOutputBox').value;
+            if(!txt) return;
+            navigator.clipboard.writeText(txt).then(() => {
+                showToast("Đã sao chép văn bản vào bộ nhớ!");
+            });
+        });
+
+        /* ==========================================
+           PHÂN HỆ MỚI: QUẢN LÝ TRANG (SPLIT, DELETE, REORDER)
+           ========================================== */
+        
+        let tempPagesList = []; // Danh sách lưu tạm trạng thái trong lúc mở modal quản lý
+
+        const btnOpenManager = document.getElementById('btnOpenManager');
+        const pageManagerModal = document.getElementById('pageManagerModal');
+        const btnCloseManager = document.getElementById('btnCloseManager');
+        const btnCancelManager = document.getElementById('btnCancelManager');
+        const btnSaveManager = document.getElementById('btnSaveManager');
+        const pageGridContainer = document.getElementById('pageGridContainer');
+
+        // Mở Modal Quản lý Trang
+        btnOpenManager.addEventListener('click', async () => {
+            if (!pdfDocInstance) {
+                showToast("Vui lòng tải lên tài liệu PDF để sử dụng tính năng này!", true);
+                return;
+            }
+            // Tạo bản sao tạm thời để chỉnh sửa thoải mái trước khi "Áp dụng"
+            tempPagesList = JSON.parse(JSON.stringify(appState.pages));
+            pageManagerModal.classList.remove('hidden');
+            await renderPageManagerGrid();
+        });
+
+        // Đóng Modal không áp dụng thay đổi
+        const closeModal = () => { pageManagerModal.classList.add('hidden'); };
+        btnCloseManager.addEventListener('click', closeModal);
+        btnCancelManager.addEventListener('click', closeModal);
+
+        // Lưu và áp dụng thứ tự/xóa trang mới vào Workspace chính
+        btnSaveManager.addEventListener('click', () => {
+            if (tempPagesList.length === 0) {
+                showToast("Tài liệu không thể rỗng! Hãy giữ lại ít nhất một trang.", true);
+                return;
+            }
+            appState.pages = JSON.parse(JSON.stringify(tempPagesList));
+            pdfCurrentPageNum = 1; // Reset về trang 1
+            renderPageThumbnails();
+            renderPdfPage(1);
+            closeModal();
+            showToast("Đã cập nhật cấu trúc trang tài liệu thành công!");
+        });
+
+        // Render cấu trúc Grid các trang trong Modal Quản lý
+        async function renderPageManagerGrid() {
+            pageGridContainer.innerHTML = '';
+            
+            for (let i = 0; i < tempPagesList.length; i++) {
+                const pageItem = tempPagesList[i];
+                const card = document.createElement('div');
+                card.className = "page-card p-3 flex flex-col justify-between relative";
+                card.setAttribute('data-temp-index', i);
+
+                // Nút Checkbox chọn trang
+                const isChecked = pageItem.selected ? 'checked' : '';
+                const selectedClass = pageItem.selected ? 'selected' : '';
+                if(pageItem.selected) card.classList.add('selected');
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" class="page-select-chk w-4 h-4 rounded text-brand-500 bg-slate-900 border-slate-700 accent-emerald-500" ${isChecked} onchange="togglePageSelect(${i}, this.checked)">
+                            <span class="text-[11px] font-bold text-slate-400">Chọn tách</span>
+                        </label>
+                        <span class="text-xs font-mono font-bold text-brand-400 bg-brand-900/20 px-2 py-0.5 rounded">Trang ${i + 1}</span>
+                    </div>
+
+                    <!-- Khu vực ảnh xem trước thu nhỏ của trang -->
+                    <div class="flex-grow aspect-[3/4] bg-slate-950 rounded-lg flex items-center justify-center border border-slate-800/80 my-2 overflow-hidden relative">
+                        <i class="fas fa-file-pdf text-3xl text-slate-700"></i>
+                        <span class="absolute text-[10px] text-slate-500 bottom-2 text-center">Gốc: Trang ${pageItem.originalIndex + 1}</span>
+                    </div>
+
+                    <!-- Bảng điều khiển tác vụ trang -->
+                    <div class="grid grid-cols-3 gap-1 pt-2 border-t border-slate-800/60 mt-1">
+                        <button onclick="moveTempPageLeft(${i})" class="bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white p-1.5 rounded transition-colors text-center" title="Chuyển sang trái" ${i === 0 ? 'disabled style="opacity: 0.3; pointer-events: none;"' : ''}>
+                            <i class="fas fa-arrow-left text-xs"></i>
+                        </button>
+                        <button onclick="deleteTempPage(${i})" class="bg-slate-900 hover:bg-red-950 text-slate-400 hover:text-accent-rose p-1.5 rounded transition-colors text-center" title="Xóa trang này">
+                            <i class="fas fa-trash text-xs"></i>
+                        </button>
+                        <button onclick="moveTempPageRight(${i})" class="bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white p-1.5 rounded transition-colors text-center" title="Chuyển sang phải" ${i === tempPagesList.length - 1 ? 'disabled style="opacity: 0.3; pointer-events: none;"' : ''}>
+                            <i class="fas fa-arrow-right text-xs"></i>
+                        </button>
+                    </div>
+                `;
+
+                pageGridContainer.appendChild(card);
+            }
+        }
+
+        // Tích chọn trang để phân tách tệp
+        window.togglePageSelect = function(index, isChecked) {
+            tempPagesList[index].selected = isChecked;
+            const cards = pageGridContainer.querySelectorAll('.page-card');
+            if(cards[index]) {
+                if (isChecked) cards[index].classList.add('selected');
+                else cards[index].classList.remove('selected');
+            }
+        };
+
+        // Di chuyển trang sang trái (Tăng thứ tự ưu tiên)
+        window.moveTempPageLeft = function(index) {
+            if (index <= 0) return;
+            const temp = tempPagesList[index];
+            tempPagesList[index] = tempPagesList[index - 1];
+            tempPagesList[index - 1] = temp;
+            renderPageManagerGrid();
+        };
+
+        // Di chuyển trang sang phải (Giảm thứ tự ưu tiên)
+        window.moveTempPageRight = function(index) {
+            if (index >= tempPagesList.length - 1) return;
+            const temp = tempPagesList[index];
+            tempPagesList[index] = tempPagesList[index + 1];
+            tempPagesList[index + 1] = temp;
+            renderPageManagerGrid();
+        };
+
+        // Xóa một trang khỏi danh sách tạm thời
+        window.deleteTempPage = function(index) {
+            tempPagesList.splice(index, 1);
+            renderPageManagerGrid();
+            showToast("Đã xóa trang khỏi sơ đồ chỉnh sửa tạm thời.");
+        };
+
+        // Chọn tất cả các trang để chia tách nhanh
+        document.getElementById('btnSelectAllPages').addEventListener('click', () => {
+            tempPagesList.forEach(p => p.selected = true);
+            renderPageManagerGrid();
+        });
+
+        // Hủy chọn tất cả các trang
+        document.getElementById('btnDeselectAllPages').addEventListener('click', () => {
+            tempPagesList.forEach(p => p.selected = false);
+            renderPageManagerGrid();
+        });
+
+        // XỬ LÝ CHIA TÁCH VÀ TRÍCH XUẤT TRANG VECTOR NGUYÊN BẢN (LOSSLESS SPLITTING)
+        document.getElementById('btnExtractSelected').addEventListener('click', async () => {
+            const selectedPages = tempPagesList.filter(p => p.selected);
+            if (selectedPages.length === 0) {
+                showToast("Bạn chưa tích chọn trang nào để chia tách!", true);
+                return;
+            }
+
+            const overlay = document.getElementById('processingOverlay');
+            document.getElementById('txtProcessingTitle').innerText = "Đang tách trang và dựng PDF mới...";
+            document.getElementById('txtProcessingSub').innerText = "Trích xuất lớp dữ liệu Vector gốc siêu nét không qua ảnh nén...";
+            overlay.classList.remove('hidden');
+
+            try {
+                const { PDFDocument } = PDFLib;
+                // Load tài liệu gốc cấp độ byte để giữ nguyên toàn bộ text layer gốc (không bị bẻ nét)
+                const sourcePdfDoc = await PDFDocument.load(appState.rawPdfBytes);
+                const extractedPdfDoc = await PDFDocument.create();
+
+                // Lấy mảng chỉ mục gốc của các trang đã chọn
+                const originalIndicesToCopy = selectedPages.map(p => p.originalIndex);
+
+                // Tiến hành copy các trang chỉ định sang tệp PDF độc lập mới
+                const copiedPages = await extractedPdfDoc.copyPages(sourcePdfDoc, originalIndicesToCopy);
+                copiedPages.forEach(page => extractedPdfDoc.addPage(page));
+
+                // Xuất bản tệp PDF con sạch sẽ
+                const pdfBytes = await extractedPdfDoc.save();
+                
+                // Kích hoạt download trực tiếp
+                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = `Extracted_Pages_Cleaned_${Date.now()}.pdf`;
+                link.click();
+                
+                showToast(`Đã chia tách và xuất bản tệp gồm ${selectedPages.length} trang thành công!`);
+                closeModal();
+            } catch (error) {
+                console.error("Lỗi khi tách trang PDF:", error);
+                showToast("Xảy ra lỗi trong quá trình chia tách PDF.", true);
+            } finally {
+                overlay.classList.add('hidden');
+            }
+        });
+
+        /* ==========================================
+           PHÂN HỆ MỚI: TỰ ĐỘNG KHỞI TẠO TÀI LIỆU DEMO CÓ SẴN WATERMARK & CON DẤU
+           ========================================== */
+        
+        const btnLoadDemo = document.getElementById('btnLoadDemo');
+        btnLoadDemo.addEventListener('click', (e) => {
+            e.stopPropagation(); // Không kích hoạt click của dropZone đằng sau
+            loadDemoDocument();
+        });
+
+        // Hàm vẽ từng trang tài liệu mẫu lên jsPDF
+        function drawDemoPage(pdf, pageNum) {
+            // Đổ màu nền giấy hơi ngà cổ điển
+            pdf.setFillColor(254, 254, 252);
+            pdf.rect(0, 0, 595, 842, 'F');
+
+            // Header tiêu đề quốc ngữ
+            pdf.setTextColor(30, 41, 59); // Màu xám đen
+            pdf.setFont("helvetica", "bold");
+            pdf.setFontSize(16);
+            pdf.text("TRUONG DAI HOC SU PHAM - DAI HOC THAI NGUYEN", 297, 50, { align: "center" });
+            pdf.setFontSize(11);
+            pdf.text("KHOA CONG NGHE THONG TIN - DE TAI KHAI THAC DU LIEU", 297, 65, { align: "center" });
+            
+            // Đường kẻ trang trí ngang
+            pdf.setDrawColor(203, 213, 225);
+            pdf.setLineWidth(1);
+            pdf.line(150, 75, 445, 75);
+
+            // Tiêu đề của trang tài liệu nghiên cứu
+            pdf.setFontSize(20);
+            pdf.setFont("helvetica", "bold");
+            pdf.setTextColor(15, 23, 42);
+            pdf.text(`BAO CAO TIEN DO KHCN - TRANG SO ${pageNum}`, 297, 130, { align: "center" });
+
+            // Nội dung văn bản nghiên cứu giả lập (Tiếng Việt không dấu để hiển thị an toàn)
+            pdf.setFont("helvetica", "normal");
+            pdf.setFontSize(11);
+            pdf.setTextColor(51, 65, 85);
+            let y = 180;
+            const paragraphs = [
+                `Bao cao thuoc khuon kho chuong trinh hop tac khoa hoc cong nghe tai Truong Dai hoc Su pham.`,
+                `Chu nhiem de tai khao sat: Luong Duc Thang - Giao vien Nghien cuu Cong nghe Phan mem.`,
+                `Noi dung bao cao lam ro cac diem sau day ve he thong loc anh va xu ly anh vector tren trinh duyet:`,
+                `1. Nghien cuu thuat toan phan tach dai mau RGB sang can bang xam de loc nhieu tren GPU dien thoai.`,
+                `2. Su dung thu vien pdf-lib va jspdf de nhap va tai cau truc cay trang khong lam nat text layer.`,
+                `3. Toi uu hoa giao dien nguoi dung nham cung cap thanh truot chia va so sanh hinh anh song dong.`,
+                `He thong ho tro loc tap chat nhanh chong va khong can tai file len may chu trung tam phia sau.`,
+                `Moi hanh vi sao chep hoac trich xuat so lieu chua qua kiem duyet deu khong duoc khuyen khich.`
+            ];
+            paragraphs.forEach(p => {
+                pdf.text(p, 50, y);
+                y += 24;
+            });
+
+            pdf.setTextColor(203, 213, 225); // Màu xám nhạt (Light Gray)
+            pdf.setFont("helvetica", "bold");
+            pdf.setFontSize(65);
+            // Xoay nghiêng 32 độ từ điểm (100, 520)
+            pdf.text("CONFIDENTIAL", 100, 520, { angle: 32 });
+            pdf.setFontSize(45);
+            pdf.text("BAN MAU THU", 150, 360, { angle: 32 });
+
+            pdf.setDrawColor(239, 68, 68); // Màu đỏ tươi của mực dấu mộc
+            pdf.setLineWidth(3);
+            pdf.ellipse(450, 680, 50, 50, 'S'); // Vòng tròn ngoài dày
+            pdf.setLineWidth(1);
+            pdf.ellipse(450, 680, 43, 43, 'S'); // Vòng tròn nhỏ bên trong
+            
+            pdf.setTextColor(239, 68, 68);
+            pdf.setFont("helvetica", "bold");
+            pdf.setFontSize(8);
+            pdf.text("DH SP THAI NGUYEN", 450, 665, { align: "center" });
+            pdf.text("* 1966 *", 450, 702, { align: "center" });
+            
+            pdf.setFontSize(11);
+            pdf.text("DA DUYET", 450, 683, { align: "center" });
+        }
+
+        // Tạo tệp PDF demo 3 trang trong bộ nhớ và nạp vào Workspace
+        async function loadDemoDocument() {
+            const overlay = document.getElementById('processingOverlay');
+            document.getElementById('txtProcessingTitle').innerText = "Đang tạo lập tài liệu Demo...";
+            document.getElementById('txtProcessingSub').innerText = "Thiết kế văn bản, chèn mộc đỏ và đóng dấu chìm CONFIDENTIAL...";
+            overlay.classList.remove('hidden');
+
+            setTimeout(() => {
+                try {
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF({
+                        orientation: 'portrait',
+                        unit: 'px',
+                        format: [595, 842] // Khổ A4 tiêu chuẩn
+                    });
+
+                    // Vẽ 3 trang tài liệu khác nhau
+                    drawDemoPage(pdf, 1);
+                    pdf.addPage([595, 842], 'portrait');
+                    drawDemoPage(pdf, 2);
+                    pdf.addPage([595, 842], 'portrait');
+                    drawDemoPage(pdf, 3);
+
+                    // Xuất tệp PDF dạng ArrayBuffer
+                    const pdfArrayBuffer = pdf.output('arraybuffer');
+                    
+                    // Gán mảng byte vào trạng thái chính để lát nữa các module Reorder/Split hoạt động mượt mà
+                    appState.rawPdfBytes = new Uint8Array(pdfArrayBuffer);
+                    
+                    // Giả lập một File đối tượng ảo
+                    const demoFile = new File([pdfArrayBuffer], "Demo_Tai_Lieu_Khoa_Hoc.pdf", { type: 'application/pdf' });
+
+                    currentMime = 'application/pdf';
+                    
+                    // Đưa trực tiếp file ảo này vào luồng giải nén PDF
+                    processPdfFile(demoFile);
+                    
+                } catch (error) {
+                    console.error("Lỗi khi khởi tạo tài liệu demo:", error);
+                    showToast("Không thể tạo tài liệu trải nghiệm nhanh.", true);
+                    overlay.classList.add('hidden');
+                }
+            }, 300);
+        }
+    </script>
+</body>
+</html>
