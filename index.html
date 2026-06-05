@@ -591,8 +591,11 @@
 
             reader.onload = async function(e) {
                 try {
-                    appState.rawPdfBytes = new Uint8Array(e.target.result);
-                    pdfDocInstance = await pdfjsLib.getDocument({data: appState.rawPdfBytes}).promise;
+                    const fileBytes = new Uint8Array(e.target.result);
+                    // Nhân bản vùng nhớ (.slice) để bảo vệ tệp tin gốc khỏi bị hủy bởi cơ chế Transferable của Web Worker
+                    appState.rawPdfBytes = fileBytes.slice(0); 
+                    
+                    pdfDocInstance = await pdfjsLib.getDocument({data: fileBytes}).promise;
                     
                     // Khởi tạo mảng quản lý trang gốc
                     appState.pages = [];
@@ -1175,7 +1178,8 @@
             try {
                 const { PDFDocument } = PDFLib;
                 // Load tài liệu gốc cấp độ byte để giữ nguyên toàn bộ text layer gốc (không bị bẻ nét)
-                const sourcePdfDoc = await PDFDocument.load(appState.rawPdfBytes);
+                // Nhân bản mảng byte để đảm bảo không bị lỗi phân tích cú pháp
+                const sourcePdfDoc = await PDFDocument.load(appState.rawPdfBytes.slice(0));
                 const extractedPdfDoc = await PDFDocument.create();
 
                 // Lấy mảng chỉ mục gốc của các trang đã chọn
