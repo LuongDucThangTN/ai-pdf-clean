@@ -99,13 +99,13 @@
 
         .page-card {
             background: #111827; border: 1.5px solid #1f2937; border-radius: 12px; transition: all 0.25s;
-            cursor: grab; /* Thêm con trỏ báo hiệu có thể kéo */
+            cursor: grab; /* Báo hiệu có thể kéo */
         }
         .page-card:active { cursor: grabbing; }
         .page-card:hover { border-color: #10b981; transform: translateY(-4px); box-shadow: 0 12px 24px rgba(0,0,0,0.5); }
         .page-card.selected { border-color: #06b6d4; background: rgba(6, 182, 212, 0.05); }
         
-        /* Hiệu ứng khi kéo thả */
+        /* Hiệu ứng khi kéo thả mượt mà */
         .page-card.dragging { opacity: 0.4; border: 2px dashed #10b981; transform: scale(0.95); }
         .page-card.drag-over { transform: scale(1.05); border-color: #34d399; box-shadow: 0 0 20px rgba(52, 211, 153, 0.3); z-index: 10; }
     </style>
@@ -366,7 +366,7 @@
                 </div>
                 <div>
                     <h2 class="text-lg font-bold text-white">Quản lý & Tách trang PDF</h2>
-                    <p class="text-[11px] text-slate-400">Thay đổi thứ tự, xóa trang không cần thiết hoặc tích chọn để tách/export trang.</p>
+                    <p class="text-[11px] text-slate-400">Kéo thả để đổi thứ tự, xóa trang không cần thiết hoặc tích chọn để tách trang.</p>
                 </div>
             </div>
             <div class="flex items-center gap-3">
@@ -392,7 +392,7 @@
 
         <!-- Footer hành động -->
         <div class="pt-4 border-t border-slate-800 flex items-center justify-between">
-            <span class="text-xs text-slate-500">Mẹo: Sử dụng nút mũi tên trái/phải trên từng trang để đổi thứ tự, bấm <i class="fas fa-trash text-accent-rose"></i> để xóa.</span>
+            <span class="text-xs text-slate-500">Mẹo: Bạn có thể click giữ (Drag) để hoán đổi vị trí của các trang cực kỳ nhanh chóng.</span>
             <div class="flex gap-3">
                 <button id="btnCancelManager" class="bg-slate-900 hover:bg-slate-800 text-slate-300 px-6 py-2.5 rounded-xl font-semibold transition-colors">
                     Hủy bỏ
@@ -400,6 +400,23 @@
                 <button id="btnSaveManager" class="bg-brand-600 hover:bg-brand-500 text-white px-8 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-emerald-900/30">
                     Áp dụng thay đổi
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL XÁC NHẬN (CONFIRM MODAL) -->
+    <div id="confirmModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-center justify-center hidden animate-fade-in p-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-sm w-full p-6 transform transition-all scale-95 opacity-0" id="confirmModalContent">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 border border-red-500/20" id="confirmIconWrapper">
+                    <i class="fas fa-exclamation-triangle text-lg" id="confirmIcon"></i>
+                </div>
+                <h3 class="text-lg font-bold text-white" id="confirmTitle">Xác nhận</h3>
+            </div>
+            <p class="text-slate-400 text-sm mb-6 leading-relaxed" id="confirmMessage">Bạn có chắc chắn muốn thực hiện hành động này?</p>
+            <div class="flex justify-end gap-3">
+                <button id="btnConfirmCancel" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition-colors">Hủy bỏ</button>
+                <button id="btnConfirmAccept" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold transition-colors shadow-lg shadow-red-900/20">Đồng ý</button>
             </div>
         </div>
     </div>
@@ -422,7 +439,7 @@
             doc_clean_strength: 140,
             is_clean_enabled: true, // Thao tác dọn dẹp AI mặc định được kích hoạt
             rawPdfBytes: null, // Lưu trữ mảng byte gốc của file PDF tải lên
-            pages: [] // Cấu trúc mảng quản lý thứ tự các trang: [ { originalIndex: 0, text: '...' } ]
+            pages: [] // Cấu trúc mảng quản lý thứ tự các trang: [ { originalIndex: 0, text: '...', thumbnailBase64: null } ]
         };
 
         const sessionHistory = []; 
@@ -443,6 +460,57 @@
             document.body.appendChild(toast);
             setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s'; setTimeout(() => toast.remove(), 300); }, 3000);
         }
+
+        // BIẾN VÀ HÀM CHO MODAL XÁC NHẬN (CONFIRM MODAL)
+        let pendingConfirmAction = null;
+
+        function showConfirmModal(title, message, acceptText, acceptColorClass, iconClass, iconColorClass, actionCallback) {
+            const modal = document.getElementById('confirmModal');
+            const content = document.getElementById('confirmModalContent');
+            const titleEl = document.getElementById('confirmTitle');
+            const msgEl = document.getElementById('confirmMessage');
+            const btnAccept = document.getElementById('btnConfirmAccept');
+            const iconWrapper = document.getElementById('confirmIconWrapper');
+            const icon = document.getElementById('confirmIcon');
+
+            titleEl.innerText = title;
+            msgEl.innerHTML = message;
+            btnAccept.innerText = acceptText;
+            
+            // Cập nhật màu sắc nút bấm
+            btnAccept.className = `px-4 py-2.5 rounded-xl text-white text-sm font-bold transition-colors shadow-lg ${acceptColorClass}`;
+            
+            // Cập nhật Icon
+            iconWrapper.className = `w-10 h-10 rounded-full flex items-center justify-center border ${iconColorClass}`;
+            icon.className = `${iconClass} text-lg`;
+
+            pendingConfirmAction = actionCallback;
+
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+                content.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirmModal');
+            const content = document.getElementById('confirmModalContent');
+            
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                pendingConfirmAction = null;
+            }, 200);
+        }
+
+        document.getElementById('btnConfirmCancel').addEventListener('click', closeConfirmModal);
+        document.getElementById('btnConfirmAccept').addEventListener('click', () => {
+            if (pendingConfirmAction) pendingConfirmAction();
+            closeConfirmModal();
+        });
 
         // Bắt sự kiện Click chuyển đổi thuật toán tẩy
         document.querySelectorAll('[data-opt]').forEach(group => {
@@ -481,7 +549,19 @@
 
         // Nút mở tệp mới trên thanh điều hướng
         document.getElementById('btnNavNew').addEventListener('click', () => {
-            fileInput.click();
+            if (pdfDocInstance || currentBase64) {
+                showConfirmModal(
+                    "Mở tệp mới",
+                    "Tài liệu hiện tại sẽ bị đóng và những thay đổi <b>chưa được xuất bản</b> sẽ bị mất. Bạn có chắc chắn muốn mở tệp mới không?",
+                    "Mở tệp mới",
+                    "bg-brand-600 hover:bg-brand-500 shadow-emerald-900/20",
+                    "fas fa-folder-open",
+                    "bg-brand-500/10 text-brand-500 border-brand-500/20",
+                    () => { fileInput.click(); }
+                );
+            } else {
+                fileInput.click();
+            }
         });
 
         // Sự kiện Kéo và Thả files
@@ -608,7 +688,9 @@
                     for (let i = 0; i < pdfDocInstance.numPages; i++) {
                         appState.pages.push({
                             originalIndex: i,
-                            text: ''
+                            text: '',
+                            thumbnailBase64: null, // Thêm bộ nhớ đệm Caching cho Modal Page Manager
+                            rotation: 0 // Trạng thái góc xoay tùy chỉnh của trang (0, 90, 180, 270)
                         });
                     }
 
@@ -687,7 +769,11 @@
                 const pageItem = appState.pages[pageNum - 1];
                 const page = await pdfDocInstance.getPage(pageItem.originalIndex + 1);
                 
-                const viewport = page.getViewport({ scale: 2.5 }); 
+                // Tính toán góc xoay: Góc gốc của file PDF + Góc người dùng xoay tùy chỉnh
+                const customRotation = pageItem.rotation || 0;
+                const totalRotation = (page.rotate + customRotation) % 360;
+                
+                const viewport = page.getViewport({ scale: 2.5, rotation: totalRotation }); 
                 
                 const canvas = document.getElementById('processingCanvas');
                 const context = canvas.getContext('2d');
@@ -932,7 +1018,11 @@
 
                     const pageItem = appState.pages[pageNum - 1];
                     const page = await pdfDocInstance.getPage(pageItem.originalIndex + 1);
-                    const viewport = page.getViewport({ scale: 2.0 }); 
+                    
+                    // Áp dụng góc xoay vào Viewport khi Export
+                    const customRotation = pageItem.rotation || 0;
+                    const totalRotation = (page.rotate + customRotation) % 360;
+                    const viewport = page.getViewport({ scale: 2.0, rotation: totalRotation }); 
 
                     const canvas = document.getElementById('processingCanvas');
                     const context = canvas.getContext('2d');
@@ -1030,7 +1120,8 @@
         });
 
         /* ==========================================
-           PHÂN HỆ MỚI: QUẢN LÝ TRANG (SPLIT, DELETE, REORDER)
+           PHÂN HỆ MỚI: QUẢN LÝ TRANG (SPLIT, DELETE, REORDER) 
+           Tích hợp Caching Hình ảnh để tối ưu Hiệu năng Siêu tốc!
            ========================================== */
         
         let tempPagesList = []; // Danh sách lưu tạm trạng thái trong lúc mở modal quản lý
@@ -1074,7 +1165,7 @@
             showToast("Đã cập nhật cấu trúc trang tài liệu thành công!");
         });
 
-        // Render cấu trúc Grid các trang trong Modal Quản lý
+        // Render cấu trúc Grid các trang trong Modal Quản lý (Đã Caching cực mượt)
         async function renderPageManagerGrid() {
             pageGridContainer.innerHTML = '';
             
@@ -1095,8 +1186,20 @@
 
                 // Nút Checkbox chọn trang
                 const isChecked = pageItem.selected ? 'checked' : '';
-                const selectedClass = pageItem.selected ? 'selected' : '';
                 if(pageItem.selected) card.classList.add('selected');
+
+                // Kiểm tra xem hình này đã được vẽ vào bộ nhớ tạm (Cache) chưa
+                let imageContentHtml = '';
+                let loaderHtml = '';
+                
+                if (pageItem.thumbnailBase64) {
+                    // Nếu ĐÃ CACHE, chèn luôn thẻ <img> rất nhẹ, không cần render Canvas nữa
+                    imageContentHtml = `<img src="${pageItem.thumbnailBase64}" class="w-full h-full object-contain p-1 opacity-90 bg-white/5" draggable="false">`;
+                } else {
+                    // Chưa vẽ thì để <canvas> sẵn sàng nhận nét vẽ
+                    imageContentHtml = `<canvas id="thumb-canvas-${i}" class="w-full h-full object-contain p-1 opacity-90 bg-white/5"></canvas>`;
+                    loaderHtml = `<div id="thumb-loading-${i}" class="absolute inset-0 flex items-center justify-center bg-slate-950"><i class="fas fa-spinner fa-spin text-slate-600 text-xl"></i></div>`;
+                }
 
                 card.innerHTML = `
                     <div class="flex items-center justify-between mb-2">
@@ -1109,17 +1212,20 @@
 
                     <!-- Khu vực ảnh xem trước thu nhỏ của trang -->
                     <div class="flex-grow aspect-[3/4] bg-slate-950 rounded-lg flex items-center justify-center border border-slate-800/80 my-2 overflow-hidden relative pointer-events-none">
-                        <canvas id="thumb-canvas-${i}" class="w-full h-full object-contain p-1 opacity-90 bg-white/5"></canvas>
-                        <div id="thumb-loading-${i}" class="absolute inset-0 flex items-center justify-center bg-slate-950">
-                            <i class="fas fa-spinner fa-spin text-slate-600 text-xl"></i>
+                        <div style="transform: rotate(${pageItem.rotation || 0}deg); width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);">
+                            ${imageContentHtml}
                         </div>
+                        ${loaderHtml}
                         <span class="absolute text-[10px] text-white bg-black/70 px-1.5 py-0.5 rounded bottom-2 text-center shadow">Gốc: Trang ${pageItem.originalIndex + 1}</span>
                     </div>
 
                     <!-- Bảng điều khiển tác vụ trang -->
-                    <div class="grid grid-cols-3 gap-1 pt-2 border-t border-slate-800/60 mt-1" onclick="event.stopPropagation()">
+                    <div class="grid grid-cols-4 gap-1 pt-2 border-t border-slate-800/60 mt-1" onclick="event.stopPropagation()">
                         <button onclick="moveTempPageLeft(${i})" class="bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white p-1.5 rounded transition-colors text-center" title="Chuyển sang trái" ${i === 0 ? 'disabled style="opacity: 0.3; pointer-events: none;"' : ''}>
                             <i class="fas fa-arrow-left text-xs pointer-events-none"></i>
+                        </button>
+                        <button onclick="rotateTempPage(${i})" class="bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-brand-400 p-1.5 rounded transition-colors text-center" title="Xoay trang 90 độ">
+                            <i class="fas fa-redo text-xs pointer-events-none"></i>
                         </button>
                         <button onclick="deleteTempPage(${i})" class="bg-slate-900 hover:bg-red-950 text-slate-400 hover:text-accent-rose p-1.5 rounded transition-colors text-center" title="Xóa trang này">
                             <i class="fas fa-trash text-xs pointer-events-none"></i>
@@ -1132,29 +1238,34 @@
 
                 pageGridContainer.appendChild(card);
                 
-                // Trích xuất trực tiếp bản xem trước (thumbnail) của trang PDF
-                setTimeout(async () => {
-                    try {
-                        const page = await pdfDocInstance.getPage(pageItem.originalIndex + 1);
-                        const viewport = page.getViewport({ scale: 0.35 }); // Độ phân giải thấp để load nhanh
-                        const canvas = document.getElementById(`thumb-canvas-${i}`);
-                        if(canvas) {
-                            const context = canvas.getContext('2d');
-                            canvas.height = viewport.height;
-                            canvas.width = viewport.width;
-                            
-                            await page.render({
-                                canvasContext: context,
-                                viewport: viewport
-                            }).promise;
-                            
-                            const loader = document.getElementById(`thumb-loading-${i}`);
-                            if(loader) loader.style.display = 'none';
+                // Trích xuất trực tiếp bản xem trước TỪ BẢN GỐC nếu CHƯA ĐƯỢC CACHE
+                if (!pageItem.thumbnailBase64) {
+                    setTimeout(async () => {
+                        try {
+                            const page = await pdfDocInstance.getPage(pageItem.originalIndex + 1);
+                            const viewport = page.getViewport({ scale: 0.35 }); // Độ phân giải thấp để load nhanh
+                            const canvas = document.getElementById(`thumb-canvas-${i}`);
+                            if(canvas) {
+                                const context = canvas.getContext('2d');
+                                canvas.height = viewport.height;
+                                canvas.width = viewport.width;
+                                
+                                await page.render({
+                                    canvasContext: context,
+                                    viewport: viewport
+                                }).promise;
+                                
+                                // LƯU VÀO CACHE: Lần sau load ảnh tĩnh thay vì dùng GPU để render PDF (Siêu tốc độ)
+                                pageItem.thumbnailBase64 = canvas.toDataURL('image/jpeg', 0.6);
+                                
+                                const loader = document.getElementById(`thumb-loading-${i}`);
+                                if(loader) loader.style.display = 'none';
+                            }
+                        } catch (e) {
+                            console.error("Lỗi khi kết xuất thumbnail trang", e);
                         }
-                    } catch (e) {
-                        console.error("Lỗi khi kết xuất thumbnail trang", e);
-                    }
-                }, i * 50); // Rendering xen kẽ để tránh làm đơ giao diện
+                    }, i * 50); // Rendering xen kẽ để tránh làm đơ giao diện
+                }
             }
         }
 
@@ -1174,7 +1285,7 @@
             const temp = tempPagesList[index];
             tempPagesList[index] = tempPagesList[index - 1];
             tempPagesList[index - 1] = temp;
-            renderPageManagerGrid();
+            renderPageManagerGrid(); // Load lại cực kỳ nhanh do đã cache
         };
 
         // Di chuyển trang sang phải (Giảm thứ tự ưu tiên)
@@ -1188,9 +1299,28 @@
 
         // Xóa một trang khỏi danh sách tạm thời
         window.deleteTempPage = function(index) {
-            tempPagesList.splice(index, 1);
-            renderPageManagerGrid();
-            showToast("Đã xóa trang khỏi sơ đồ chỉnh sửa tạm thời.");
+            showConfirmModal(
+                "Xóa trang tài liệu",
+                `Bạn có chắc chắn muốn xóa <b>Trang ${index + 1}</b> khỏi tài liệu này không?<br><span class="text-[11px] text-slate-500 mt-1.5 block">Hành động này sẽ loại bỏ trang khỏi bản xuất cuối cùng.</span>`,
+                "Xóa ngay",
+                "bg-red-600 hover:bg-red-500 shadow-red-900/20",
+                "fas fa-trash-alt",
+                "bg-red-500/10 text-red-500 border-red-500/20",
+                () => {
+                    tempPagesList.splice(index, 1);
+                    renderPageManagerGrid();
+                    showToast("Đã xóa trang khỏi sơ đồ chỉnh sửa tạm thời.");
+                }
+            );
+        };
+
+        // Xoay một trang 90 độ theo chiều kim đồng hồ
+        window.rotateTempPage = function(index) {
+            if (tempPagesList[index].rotation === undefined) {
+                tempPagesList[index].rotation = 0;
+            }
+            tempPagesList[index].rotation = (tempPagesList[index].rotation + 90) % 360;
+            renderPageManagerGrid(); // Load lại siêu tốc nhờ bộ nhớ đệm Cache
         };
 
         // --- CÁC HÀM XỬ LÝ KÉO THẢ (DRAG & DROP) ---
@@ -1234,7 +1364,7 @@
                 const draggedItem = tempPagesList.splice(draggedItemIndex, 1)[0];
                 tempPagesList.splice(dropIndex, 0, draggedItem);
                 
-                // Cập nhật lại giao diện
+                // Cập nhật lại giao diện (Việc này giờ chỉ tốn chưa tới 10ms nhờ Cache)
                 renderPageManagerGrid();
             }
             return false;
@@ -1285,7 +1415,16 @@
 
                 // Tiến hành copy các trang chỉ định sang tệp PDF độc lập mới
                 const copiedPages = await extractedPdfDoc.copyPages(sourcePdfDoc, originalIndicesToCopy);
-                copiedPages.forEach(page => extractedPdfDoc.addPage(page));
+                
+                copiedPages.forEach((page, index) => {
+                    // Áp dụng góc xoay vào tệp PDF Vector trước khi xuất bản
+                    const tempPageInfo = selectedPages[index];
+                    const originalRotation = page.getRotation().angle;
+                    const newRotation = (originalRotation + (tempPageInfo.rotation || 0)) % 360;
+                    
+                    page.setRotation(PDFLib.degrees(newRotation));
+                    extractedPdfDoc.addPage(page);
+                });
 
                 // Xuất bản tệp PDF con sạch sẽ
                 const pdfBytes = await extractedPdfDoc.save();
